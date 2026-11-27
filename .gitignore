@@ -1,0 +1,12 @@
+# Never commit personal data: Excel, resume, drafts, secrets, local data
+*.xlsx
+*.xls
+*.pdf
+.env
+data/
+drafts/
+.venv/
+__pycache__/
+.pytest_cache/
+.DS_Store
+FRIEND_PROMPT.md

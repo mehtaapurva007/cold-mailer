@@ -1,0 +1,24 @@
+name: check-mail-login
+
+# Manual only. Logs in to IITB SMTP and IMAP with the repo secrets.
+# Sends nothing, reads no mail, prints only "SMTP ok" / "IMAP ok".
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check mailbox login
+        env:
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SENDER_APP_TOKEN: ${{ secrets.SENDER_APP_TOKEN }}
+        run: python -m src.mailconn

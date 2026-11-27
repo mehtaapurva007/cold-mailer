@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Cold Mailer Status</title>
+<style>
+:root {
+  --bg: #f6f7f9; --card: #ffffff; --text: #1b1f24; --muted: #5d6673; --line: #e2e5ea;
+  --accent: #2f5fd0; --scheduled: #e3b008; --sent: #1f9d55; --bounced: #d64545;
+  --failed: #b4532a; --replied: #2f5fd0; --other: #8a94a3; --chip-text: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa4b1; --line: #2b313a;
+    --accent: #7aa2ff; --scheduled: #e8b923; --sent: #34c27a; --bounced: #ff6b6b;
+    --failed: #e07b4c; --replied: #7aa2ff; --other: #6e7886; --chip-text: #111418;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111418; --card: #1a1e24; --text: #e7eaee; --muted: #9aa4b1; --line: #2b313a;
+  --accent: #7aa2ff; --scheduled: #e8b923; --sent: #34c27a; --bounced: #ff6b6b;
+  --failed: #e07b4c; --replied: #7aa2ff; --other: #6e7886; --chip-text: #111418;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+h1 { font-size: 20px; margin: 4px 0 2px; }
+.muted { color: var(--muted); font-size: 13px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin: 12px 0; }
+#lock { max-width: 380px; margin: 12vh auto; }
+input, select, button { font: inherit; color: var(--text); background: var(--card);
+  border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+button { background: var(--accent); color: #fff; border-color: var(--accent); cursor: pointer; }
+#lock input { width: 100%; margin: 10px 0; }
+.err { color: var(--bounced); min-height: 1.2em; }
+nav { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+nav button { background: var(--card); color: var(--text); border-color: var(--line); }
+nav button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+.tile { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.tile b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; }
+.tile span { color: var(--muted); font-size: 13px; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+.chip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px;
+  color: var(--chip-text); background: var(--other); white-space: nowrap; }
+.s-scheduled, .s-sending { background: var(--scheduled); }
+.s-sent { background: var(--sent); }
+.s-bounced { background: var(--bounced); }
+.s-failed, .s-unplaced { background: var(--failed); }
+.s-replied, .s-auto_reply { background: var(--replied); }
+.chart { width: 100%; overflow-x: auto; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.filters { display: flex; gap: 8px; flex-wrap: wrap; }
+.filters input { flex: 1 1 200px; }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tz { margin: 10px 0 14px; }
+.tz h3 { font-size: 14px; margin: 0 0 6px; }
+.slots { display: flex; flex-wrap: wrap; gap: 4px; }
+.msg { border-left: 3px solid var(--line); padding: 6px 10px; margin: 8px 0; }
+.msg.ours { border-color: var(--scheduled); } .msg.theirs { border-color: var(--replied); }
+.msg pre { white-space: pre-wrap; font: inherit; margin: 6px 0 0; }
+.hidden { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <section id="lock" class="card">
+    <h1>Cold Mailer Status</h1>
+    <p class="muted">Private. The data is encrypted; enter your dashboard passphrase to open it.</p>
+    <form id="unlock">
+      <input id="pass" type="password" autocomplete="current-password" placeholder="Passphrase" required>
+      <button type="submit">Open</button>
+    </form>
+    <p id="err" class="err"></p>
+  </section>
+
+  <section id="app" class="hidden">
+    <h1>Cold Mailer Status</h1>
+    <div class="muted" id="meta"></div>
+    <nav id="tabs">
+      <button data-tab="overview" class="on">Overview</button>
+      <button data-tab="schedule">Send schedule</button>
+      <button data-tab="profs">Professors</button>
+      <button data-tab="convos">Conversations</button>
+    </nav>
+
+    <div id="tab-overview">
+      <div class="tiles" id="tiles" style="margin-top:12px"></div>
+      <div class="card"><h3 style="margin:0 0 8px;font-size:15px">Emails per day (IST)</h3>
+        <div class="legend" id="legend"></div><div class="chart" id="chart"></div></div>
+    </div>
+
+    <div id="tab-schedule" class="hidden">
+      <div class="card" id="next"></div>
+      <div class="card"><h3 style="margin:0 0 4px;font-size:15px">Today's send windows, by time zone</h3>
+        <p class="muted" style="margin:0">Each window is 07:30–14:30 local time. Yellow = scheduled, green = sent, red = bounced.</p>
+        <div id="today"></div></div>
+    </div>
+
+    <div id="tab-profs" class="hidden">
+      <div class="card filters">
+        <input id="q" type="search" placeholder="Search name, ID, institute">
+        <select id="fs"><option value="">All statuses</option></select>
+        <select id="fc"><option value="">All countries</option></select>
+        <select id="fi"><option value="">All institutes</option></select>
+      </div>
+      <div class="card tablewrap"><table>
+        <thead><tr><th>ID</th><th>Name</th><th>Institute</th><th>Local time</th><th>IST</th><th>Status</th></tr></thead>
+        <tbody id="rows"></tbody></table>
+        <p class="muted" id="rowcount"></p></div>
+      <div class="card tablewrap"><h3 style="margin:0 0 8px;font-size:15px">Held back</h3>
+        <table><thead><tr><th>ID</th><th>Name</th><th>Institute</th><th>Reason</th></tr></thead>
+        <tbody id="held"></tbody></table></div>
+    </div>
+
+    <div id="tab-convos" class="hidden"><div id="convos"></div></div>
+  </section>
+</main>
+<script>
+"use strict";
+const DATA_URL = new URLSearchParams(location.search).get("data") || "https://raw.githubusercontent.com/mehtaapurva007/cold-mailer/state/dashboard.enc";
+const COLORS = ["sent", "scheduled", "failed", "bounced", "replied"];
+const LABEL = { scheduled: "Scheduled", sending: "Sending", sent: "Sent", failed: "Failed", bounced: "Bounced",
+  replied: "Replied", auto_reply: "Auto-reply", pulled: "Pulled", unplaced: "Unplaced" };
+let D = null;
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const chip = (s) => `<span class="chip s-${esc(s)}">${esc(LABEL[s] || s)}</span>`;
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+async function decrypt(wire, pass) {
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: b64(wire.salt), iterations: wire.iter },
+    base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(wire.iv) }, key, b64(wire.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+
+function fmt(iso, tz, withDay = true) {
+  if (!iso) return "—";
+  const o = { timeZone: tz, hour: "2-digit", minute: "2-digit", hour12: false };
+  if (withDay) Object.assign(o, { weekday: "short", day: "2-digit", month: "short" });
+  return new Intl.DateTimeFormat("en-GB", o).format(new Date(iso));
+}
+const dayIn = (iso, tz) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(iso));
+
+function overview() {
+  const c = D.counts;
+  const tiles = [["Queued", Object.values(c).reduce((a, b) => a + b, 0)], ["Scheduled", c.scheduled + c.sending],
+    ["Sent", c.sent], ["Failed", c.failed + c.unplaced], ["Bounced", c.bounced], ["Replied", c.replied + c.auto_reply],
+    ["Held back", D.held]];
+  $("tiles").innerHTML = tiles.map(([k, v]) => `<div class="tile"><b>${v}</b><span>${k}</span></div>`).join("");
+  $("legend").innerHTML = COLORS.map((s) => `<span><i class="dot s-${s}"></i>${LABEL[s]}</span>`).join("");
+  const days = Object.keys(D.per_day);
+  if (!days.length) { $("chart").innerHTML = '<p class="muted">Nothing scheduled yet.</p>'; return; }
+  const totals = days.map((d) => Object.values(D.per_day[d]).reduce((a, b) => a + b, 0));
+  const max = Math.max(...totals), bw = 34, gap = 10, h = 160, W = days.length * (bw + gap) + gap;
+  let svg = `<svg width="${W}" height="${h + 40}" role="img" aria-label="Emails per day">`;
+  days.forEach((d, i) => {
+    let y = h; const x = gap + i * (bw + gap);
+    COLORS.forEach((s) => {
+      const n = (D.per_day[d][s] || 0) + (s === "scheduled" ? D.per_day[d].sending || 0 : 0) +
+        (s === "replied" ? D.per_day[d].auto_reply || 0 : 0) + (s === "failed" ? D.per_day[d].unplaced || 0 : 0);
+      if (!n) return;
+      const bh = Math.max(2, (n / max) * (h - 20)); y -= bh;
+      svg += `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" fill="${css("--" + s)}"><title>${d}: ${n} ${LABEL[s]}</title></rect>`;
+    });
+    svg += `<text x="${x + bw / 2}" y="${y - 4}" font-size="11" text-anchor="middle" fill="${css("--text")}">${totals[i]}</text>`;
+    svg += `<text x="${x + bw / 2}" y="${h + 16}" font-size="11" text-anchor="middle" fill="${css("--muted")}">${d.slice(8)}/${d.slice(5, 7)}</text>`;
+  });
+  $("chart").innerHTML = svg + "</svg>";
+}
+
+function scheduleTab() {
+  const now = Date.now();
+  const next = D.rows.filter((r) => (r.status === "scheduled" || r.status === "sending") && r.send_utc)
+    .sort((a, b) => a.send_utc.localeCompare(b.send_utc)).find((r) => Date.parse(r.send_utc) >= now - 60000);
+  $("next").innerHTML = next
+    ? `<b>Next email:</b> ${esc(next.id)} · ${esc(next.name)} · ${esc(next.institute)}<br>
+       <span class="muted">${fmt(next.send_utc, next.tz)} local · ${fmt(next.send_utc, "Asia/Kolkata")} IST</span>`
+    : "<b>No email is waiting to be sent.</b>";
+  const byTz = {};
+  D.rows.forEach((r) => {
+    const when = r.sent_at || r.send_utc;
+    if (!when || !r.tz) return;
+    const today = dayIn(new Date().toISOString(), r.tz);
+    if (dayIn(when, r.tz) === today) (byTz[r.tz] ||= []).push({ ...r, when });
+  });
+  const tzs = Object.keys(byTz).sort();
+  $("today").innerHTML = tzs.length ? tzs.map((tz) => {
+    const list = byTz[tz].sort((a, b) => a.when.localeCompare(b.when));
+    return `<div class="tz"><h3>${esc(tz)} <span class="muted">· ${list.length} today</span></h3><div class="slots">` +
+      list.map((r) => `<span class="chip s-${esc(r.status)}" title="${esc(r.id)} ${esc(r.institute)}">${fmt(r.when, tz, false)} ${esc(r.id)}</span>`).join("") +
+      "</div></div>";
+  }).join("") : '<p class="muted">No emails today in any time zone.</p>';
+}
+
+function fillSelect(id, values) {
+  const el = $(id);
+  [...new Set(values)].filter(Boolean).sort().forEach((v) => el.insertAdjacentHTML("beforeend", `<option>${esc(v)}</option>`));
+}
+
+function profs() {
+  const q = $("q").value.trim().toLowerCase(), fs = $("fs").value, fc = $("fc").value, fi = $("fi").value;
+  const rows = D.rows.filter((r) => (!fs || r.status === fs) && (!fc || r.country === fc) && (!fi || r.institute === fi) &&
+    (!q || `${r.id} ${r.name} ${r.institute}`.toLowerCase().includes(q)));
+  $("rows").innerHTML = rows.map((r) => {
+    const when = r.sent_at || r.send_utc;
+    return `<tr><td class="num">${esc(r.id)}</td><td>${esc(r.name)}</td><td>${esc(r.institute)}</td>
+      <td class="num">${fmt(when, r.tz)}</td><td class="num">${fmt(when, "Asia/Kolkata")}</td><td>${chip(r.status)}</td></tr>`;
+  }).join("");
+  $("rowcount").textContent = `${rows.length} of ${D.rows.length} shown`;
+}
+
+function convos() {
+  const list = D.conversations || [];
+  $("convos").innerHTML = list.length ? list.map((c) => `<div class="card"><b>${esc(c.id)} · ${esc(c.name)}</b>
+    <span class="muted"> · ${esc(c.institute)}</span>` + (c.messages || []).map((m) => `<div class="msg ${m.ours ? "ours" : "theirs"}">
+      <div class="muted">${esc(m.from)} · ${esc(m.date)}</div><b>${esc(m.subject)}</b><pre>${esc(m.text)}</pre>` +
+      (m.attachments || []).map((a) => `<a download="${esc(a.name)}" href="data:${esc(a.type || "application/octet-stream")};base64,${esc(a.b64)}">⬇ ${esc(a.name)}</a> `).join("") +
+      "</div>").join("") + "</div>").join("")
+    : '<div class="card muted">No replies yet. Professors who reply will appear here with the full thread.</div>';
+}
+
+function render() {
+  const gen = new Date(D.generated);
+  $("meta").textContent = `${D.live ? "Live" : "Not live yet (no real emails are being sent)"} · updated ${fmt(gen.toISOString(), "Asia/Kolkata")} IST`;
+  fillSelect("fs", D.rows.map((r) => r.status));
+  fillSelect("fc", D.rows.map((r) => r.country));
+  fillSelect("fi", D.rows.map((r) => r.institute));
+  $("held").innerHTML = D.held_rows.map((r) => `<tr><td class="num">${esc(r.id)}</td><td>${esc(r.name)}</td><td>${esc(r.institute)}</td><td>${esc(r.reason)}</td></tr>`).join("");
+  overview(); scheduleTab(); profs(); convos();
+}
+
+$("tabs").addEventListener("click", (ev) => {
+  const t = ev.target.dataset.tab;
+  if (!t) return;
+  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === t));
+  ["overview", "schedule", "profs", "convos"].forEach((n) => $("tab-" + n).classList.toggle("hidden", n !== t));
+});
+["q", "fs", "fc", "fi"].forEach((id) => $(id).addEventListener("input", profs));
+
+$("unlock").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  $("err").textContent = "Loading…";
+  try {
+    const res = await fetch(DATA_URL + "?t=" + Date.now(), { cache: "no-store" });
+    if (!res.ok) throw new Error("fetch");
+    const wire = await res.json();
+    try { D = await decrypt(wire, $("pass").value); } catch { $("err").textContent = "Wrong passphrase."; return; }
+    $("lock").classList.add("hidden"); $("app").classList.remove("hidden");
+    render();
+  } catch { $("err").textContent = "Could not load the data file yet. Try again in a few minutes."; }
+});
+</script>
+</body>
+</html>

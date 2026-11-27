@@ -45,6 +45,7 @@ jobs:
           SENDER_APP_TOKEN: ${{ secrets.SENDER_APP_TOKEN }}
           SENDER_EMAIL: ${{ secrets.SENDER_EMAIL }}
           DATA_KEY: ${{ secrets.DATA_KEY }}
+          DASHBOARD_PASSPHRASE: ${{ secrets.DASHBOARD_PASSPHRASE }}
           DRY_RUN: ${{ inputs.dry_run }}
           DRY_RUN_LIMIT: ${{ inputs.dry_run_limit }}
           GH_TOKEN: ${{ github.token }}

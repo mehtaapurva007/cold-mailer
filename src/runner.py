@@ -18,13 +18,16 @@ import subprocess
 import sys
 import time
 
-from src import mailconn, mailer, schedule
+import json
+
+from src import dashboard, mailconn, mailer, schedule
 from src.state import Store
 
 UTC = dt.timezone.utc
 RUN_SECONDS = int(os.environ.get("RUN_SECONDS", 5 * 3600 + 40 * 60))
 KEEP_POLLING_DAYS = 14
 MAX_ATTEMPTS = 3  # first try + at most two retries
+DASHBOARD_EVERY = dt.timedelta(minutes=15)  # keeps state pushes (and repo traffic) small
 
 
 def now():
@@ -55,6 +58,8 @@ class Runner:
         self.st, self.holidays, self.creds, self.sender = store, holidays, creds, sender
         self.dry_limit, self.dry_sent = dry_limit, set()
         self.last_send = None
+        self.passphrase = os.environ.get("DASHBOARD_PASSPHRASE", "")
+        self.last_dashboard = None
 
     # --- crash recovery -------------------------------------------------
     def recover(self):
@@ -172,6 +177,25 @@ class Runner:
                 self.send_one(pid, q[pid], self.sender, dry=True)
                 return
 
+    # --- dashboard ------------------------------------------------------
+    def publish_dashboard(self, force=False):
+        """Rebuild the encrypted snapshot at most every 15 min, and only if something changed."""
+        if not self.passphrase:
+            return
+        t = now()
+        if not force and self.last_dashboard and t - self.last_dashboard < DASHBOARD_EVERY:
+            return
+        self.last_dashboard = t
+        snap = dashboard.build(self.st.queue, self.st.professors, live=bool(self.st.config.get("live")))
+        fp = dashboard.fingerprint(snap)
+        meta = self.st.raw.get("dashboard.meta")
+        if meta and json.loads(meta).get("fingerprint") == fp:
+            return
+        self.st.put("dashboard.enc", dashboard.encrypt(snap, self.passphrase))
+        self.st.put("dashboard.meta", json.dumps({"fingerprint": fp}).encode())
+        self.st.save()
+        log("dashboard", "updated")
+
     # --- whole run ------------------------------------------------------
     def should_continue(self):
         q = self.st.queue.values()
@@ -185,6 +209,7 @@ class Runner:
     def run(self, deadline):
         dry = self.dry_limit > 0
         if not dry and not self.st.config.get("live"):
+            self.publish_dashboard(force=True)
             log("not-live", "exiting")
             return
         if not dry:
@@ -199,6 +224,7 @@ class Runner:
                         return
                 else:
                     self.tick_live()
+                    self.publish_dashboard()
                 # reply/bounce polling (step 5.9) hooks in here
             except (OSError, socket.gaierror, RuntimeError) as err:  # transient: log and go on
                 log("transient", type(err).__name__)

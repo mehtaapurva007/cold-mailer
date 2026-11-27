@@ -7,6 +7,8 @@ grow with each status change. Files on the branch (all AES-GCM, see src/crypto.p
   drafts.enc      {id: {subject, text, html}}
   resume.enc      the resume PDF bytes
   config.enc      {"live": bool, "sender_name": str, "attachment_name": str}
+  dashboard.enc   dashboard snapshot, encrypted with DASHBOARD_PASSPHRASE (src/dashboard.py)
+  dashboard.meta  plaintext {"fingerprint": sha256} so unchanged snapshots are not re-pushed
 
 Conflicts: the laptop may push new queue items while the runner works. On a rejected
 push we re-read the branch and merge: the runner's version wins for ids it touched
@@ -20,7 +22,8 @@ from src import crypto
 
 BRANCH = "state"
 REF = f"refs/heads/{BRANCH}"
-FILES = ("queue.enc", "professors.enc", "drafts.enc", "resume.enc", "config.enc")
+FILES = ("queue.enc", "professors.enc", "drafts.enc", "resume.enc", "config.enc",
+         "dashboard.enc", "dashboard.meta")
 GIT_ENV = {"GIT_AUTHOR_NAME": "cold-mailer", "GIT_AUTHOR_EMAIL": "cold-mailer@users.noreply.github.com",
            "GIT_COMMITTER_NAME": "cold-mailer", "GIT_COMMITTER_EMAIL": "cold-mailer@users.noreply.github.com"}
 
@@ -107,6 +110,10 @@ class Store:
         blob = self.raw.get("resume.enc")
         return crypto.decrypt_bytes(blob, self.key) if blob else None
 
+    def put(self, name, blob):
+        """Stage a non-queue file; it goes out with the next save()."""
+        self.raw[name] = blob
+
     def touch(self, pid):
         self.touched.add(pid)
 
@@ -118,8 +125,9 @@ class Store:
             if push(files, self.sha):
                 self.sha, self.raw = remote_sha(), files
                 return True
-            local = self.queue
+            local, staged = self.queue, {k: files[k] for k in ("dashboard.enc", "dashboard.meta") if k in files}
             self.load()
+            self.raw.update(staged)
             self.queue = merge_queue(self.queue, local, self.touched)
         return False
 

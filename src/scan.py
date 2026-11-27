@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 EMAIL_RE = re.compile(rb"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
-ALLOWED_EMAILS = {b"noreply@anthropic.com", b"you@example.com"}
+ALLOWED_EMAILS = {b"noreply@anthropic.com", b"you@example.com", b"cold-mailer@users.noreply.github.com"}
 FORBIDDEN_SUFFIXES = (".xlsx", ".xls", ".pdf", ".env")
 FORBIDDEN_PARTS = ("resume", "professors.json", "review_people", "drafts/")
 

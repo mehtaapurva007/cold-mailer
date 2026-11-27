@@ -1,0 +1,58 @@
+name: tick
+
+# The sender. Each run is long-lived (~5 h 40 min): every minute it sends at most one
+# due email, then at the end it starts its own successor. The 10-minute cron is only a
+# backup restart, because GitHub's cron is unreliable on quiet repos.
+# Real sends require "live": true in the encrypted config (set after the user's go).
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Test: send the next emails to SENDER_EMAIL instead of the professors"
+        type: boolean
+        default: false
+      dry_run_limit:
+        description: "How many test emails"
+        default: "2"
+  schedule:
+    - cron: "*/10 * * * *"
+
+concurrency:
+  group: sender
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Send due emails
+        env:
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SENDER_APP_TOKEN: ${{ secrets.SENDER_APP_TOKEN }}
+          SENDER_EMAIL: ${{ secrets.SENDER_EMAIL }}
+          DATA_KEY: ${{ secrets.DATA_KEY }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          DRY_RUN_LIMIT: ${{ inputs.dry_run_limit }}
+          GH_TOKEN: ${{ github.token }}
+        run: python -m src.runner
+      - name: Restart after a crash or timeout
+        if: (failure() || cancelled()) && inputs.dry_run != true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sleep 120
+          gh workflow run tick.yml --ref main

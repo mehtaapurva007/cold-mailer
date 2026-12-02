@@ -43,6 +43,15 @@ def decrypt(blob, passphrase):
     return json.loads(AESGCM(key).decrypt(base64.b64decode(w["iv"]), base64.b64decode(w["ct"]), None))
 
 
+REPLY_STATUS = {"human": "replied", "bounce": "bounced", "auto_reply": "auto_reply"}
+
+
+def shown_status(e):
+    if e.get("status") == "sent" and e.get("reply") in REPLY_STATUS:
+        return REPLY_STATUS[e["reply"]]
+    return e.get("status", "")
+
+
 def build(queue, professors, conversations=None, live=False):
     """Snapshot for the page. Row times stay in UTC (the browser shows local and IST); per_day is by IST date."""
     rows = []
@@ -51,7 +60,7 @@ def build(queue, professors, conversations=None, live=False):
         rows.append(dict(id=pid, name=p.get("name", ""), institute=p.get("institute", ""),
                          country=p.get("country", ""), tz=e.get("timezone") or p.get("timezone", ""),
                          send_utc=e.get("send_utc", ""), sent_at=e.get("sent_at", ""),
-                         status=e.get("status", ""), area=p.get("research_area", "")))
+                         status=shown_status(e), area=p.get("research_area", "")))
     held = [dict(id=p["id"], name=p.get("name", ""), institute=p.get("institute", ""), reason=p.get("reason", ""))
             for p in professors.values() if not p.get("sendable")]
     counts = collections.Counter(r["status"] for r in rows)

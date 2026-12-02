@@ -20,7 +20,7 @@ import time
 
 import json
 
-from src import dashboard, mailconn, mailer, schedule
+from src import dashboard, inbox, mailconn, mailer, schedule
 from src.state import Store
 
 UTC = dt.timezone.utc
@@ -60,6 +60,7 @@ class Runner:
         self.last_send = None
         self.passphrase = os.environ.get("DASHBOARD_PASSPHRASE", "")
         self.last_dashboard = None
+        self.seen_uids, self.last_poll = set(), None
 
     # --- crash recovery -------------------------------------------------
     def recover(self):
@@ -177,6 +178,32 @@ class Runner:
                 self.send_one(pid, q[pid], self.sender, dry=True)
                 return
 
+    # --- replies and bounces (5.9) ---------------------------------------
+    def poll_inbox(self):
+        t = now()
+        if self.last_poll and (t - self.last_poll).total_seconds() < 55:
+            return
+        self.last_poll = t
+        try:
+            hits = inbox.poll(self.st.queue, self.st.professors, *self.creds, self.seen_uids)
+        except (OSError, mailconn.imaplib.IMAP4.error):
+            log("poll-skipped")
+            return
+        changed = False
+        for pid, kind in hits:
+            e = self.st.queue[pid]
+            if e.get("reply") == kind or (e.get("reply") in ("human", "bounce") and kind == "auto_reply"):
+                continue
+            e["reply"] = kind
+            e["reply_at"] = t.isoformat()
+            if kind in ("human", "bounce") and e["status"] == "scheduled":
+                e["status"] = "pulled"  # never mailed
+            self.st.touch(pid)
+            changed = True
+            log(pid, kind)
+        if changed:
+            self.st.save()
+
     # --- dashboard ------------------------------------------------------
     def publish_dashboard(self, force=False):
         """Rebuild the encrypted snapshot at most every 15 min, and only if something changed."""
@@ -225,7 +252,7 @@ class Runner:
                 else:
                     self.tick_live()
                     self.publish_dashboard()
-                # reply/bounce polling (step 5.9) hooks in here
+                    self.poll_inbox()
             except (OSError, socket.gaierror, RuntimeError) as err:  # transient: log and go on
                 log("transient", type(err).__name__)
             time.sleep(60 - now().second + 1)

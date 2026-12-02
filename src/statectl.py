@@ -47,6 +47,38 @@ def upload_test():
     print("uploaded" if state.push(files, sha) else "upload rejected (state branch changed); retry")
 
 
+REAL_START = schedule.dt.date(2026, 12, 3)
+
+
+def upload_real():
+    """Real drafts + final resume + queue from REAL_START, still live=false."""
+    key = crypto.load_key()
+    profs = json.loads((DATA / "professors.json").read_text())
+    queue = schedule.build_queue(profs, schedule.load_holidays(), start=REAL_START, cap=schedule.DEFAULT_CAP)
+    all_drafts = json.loads((ROOT / "drafts/drafts.json").read_text())
+    drafts = {pid: {k: d[k] for k in ("subject", "text", "html")} for pid, d in all_drafts.items() if pid in queue}
+    missing = [pid for pid in queue if pid not in drafts]
+    if missing:
+        sys.exit(f"{len(missing)} queued professors have no draft; stopping")
+    files = {
+        "professors.enc": enc_json(profs, key),
+        "queue.enc": enc_json(queue, key),
+        "drafts.enc": enc_json(drafts, key),
+        "config.enc": enc_json({"live": False, "sender_name": SENDER_NAME, "attachment_name": ATTACHMENT}, key),
+        "resume.enc": crypto.encrypt_bytes((ROOT / "Apurva_Mehta_Resume.pdf").read_bytes(), key),
+    }
+    sha = state.remote_sha()
+    print(f"queue {len(queue)}, drafts {len(drafts)}:",
+          "uploaded" if state.push(files, sha) else "upload rejected (state branch changed); retry")
+
+
+def go_live():
+    st = state.Store().load()
+    cfg = dict(st.config, live=True)
+    st.put("config.enc", enc_json(cfg, crypto.load_key()))
+    print("live" if st.save() else "save failed")
+
+
 def status():
     st = state.Store().load()
     print("live:", st.config.get("live"))
@@ -54,4 +86,4 @@ def status():
 
 
 if __name__ == "__main__":
-    {"upload-test": upload_test, "status": status}[sys.argv[1]]()
+    {"upload-test": upload_test, "upload-real": upload_real, "go-live": go_live, "status": status}[sys.argv[1]]()
